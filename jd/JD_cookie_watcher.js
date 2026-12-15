@@ -15,7 +15,7 @@
  *           先把新值落盘，再用 $prefs 里一份共享「声明」仲裁，
  *           同一组值只由其中一个请求发通知 / 同步青龙，避免重复推送。
  *
- * 凭据安全：client_id / client_secret **不写在脚本里**，也不必长期留在配置里。
+ * 凭据安全：client_id / client_seret **不写在脚本里**，也不必长期留在配置里。
  *           见 README「第一步：填写青龙凭据」，用一次性 setup 写入 $prefs。
  *
  * 环境：Quantumult X 的 script-request-header 重写脚本（需为目标域名开 MitM）
@@ -69,9 +69,9 @@ var CONFIG = {
 
   /* ---------------- 凭据（这里只放「怎么读」，不放值）---------------- */
   credentials: {
-    // client_id / client_secret 绝不写在本文件里。
+    // client_id / client_seret 绝不写在本文件里。
     // 一次性导入用的凭证文件名，位于 iCloud Drive/Quantumult X/Data/ 下。
-    // 内容：{"client_id":"...","client_secret":"..."}，导入成功后即可删除。
+    // 内容：{"client_id":"...","client_seret":"..."}，导入成功后即可删除。
     importFile: 'ql-credentials.json',
   },
 };
@@ -145,9 +145,9 @@ function scrub(text, creds, token) {
     var s = String(v || '');
     if (s.length >= 3) t = t.split(s).join('***');
   }
-  if (creds) { hide(creds.client_id); hide(creds.client_secret); }
+  if (creds) { hide(creds.client_id); hide(creds.client_seret); }
   if (token) hide(token);
-  t = t.replace(/client_secret=[^&\s"']+/gi, 'client_secret=***');
+  t = t.replace(/client_seret=[^&\s"']+/gi, 'client_seret=***');
   t = t.replace(/client_id=[^&\s"']+/gi, 'client_id=***');
   t = t.replace(/Bearer\s+[A-Za-z0-9._\-]+/gi, 'Bearer ***');
   return t.length > 300 ? t.slice(0, 300) + '…' : t;
@@ -400,7 +400,7 @@ function qxTaskFinish() {
 
 function saveCredentials(store, creds) {
   store.set(credKey('client_id'), creds.client_id);
-  store.set(credKey('client_secret'), creds.client_secret);
+  store.set(credKey('client_seret'), creds.client_seret);
   store.set(credKey('token'), ''); // 换凭据时让旧 token 失效
 }
 
@@ -412,24 +412,24 @@ function saveCredentials(store, creds) {
  */
 function readCredentials(deps) {
   var id = deps.store.get(credKey('client_id'));
-  var sec = deps.store.get(credKey('client_secret'));
+  var sec = deps.store.get(credKey('client_seret'));
   if (id && sec) {
-    return { client_id: String(id), client_secret: String(sec), source: 'prefs' };
+    return { client_id: String(id), client_seret: String(sec), source: 'prefs' };
   }
 
   var vars = deps.environment || {};
-  if (vars.client_id && vars.client_secret) {
-    return { client_id: String(vars.client_id), client_secret: String(vars.client_secret), source: 'url' };
+  if (vars.client_id && vars.client_seret) {
+    return { client_id: String(vars.client_id), client_seret: String(vars.client_seret), source: 'url' };
   }
 
   var text = deps.readFile ? deps.readFile(CONFIG.credentials.importFile) : '';
   if (text) {
     try {
       var obj = JSON.parse(text);
-      if (obj.client_id && obj.client_secret) {
+      if (obj.client_id && obj.client_seret) {
         var creds = {
           client_id: String(obj.client_id),
-          client_secret: String(obj.client_secret),
+          client_seret: String(obj.client_seret),
           source: 'file',
         };
         saveCredentials(deps.store, creds); // 一次性导入，之后不再需要文件
@@ -446,24 +446,24 @@ function readCredentials(deps) {
 /**
  * 一次性凭据初始化：作为 task 手动运行一次即可。
  * QX 支持在脚本 URL 的 # 后传参，运行时通过 $environment.variables 读取。
- *   cookie-watch.js#mode=setup&client_id=xxx&client_secret=yyy
+ *   cookie-watch.js#mode=setup&client_id=xxx&client_seret=yyy
  * 写入 $prefs 后立刻删除该 task 规则，密钥就不在任何文件里了。
  */
 function runSetup(deps) {
   var vars = deps.environment || {};
   var creds = null;
-  if (vars.client_id && vars.client_secret) {
-    creds = { client_id: String(vars.client_id), client_secret: String(vars.client_secret), source: 'url' };
+  if (vars.client_id && vars.client_seret) {
+    creds = { client_id: String(vars.client_id), client_seret: String(vars.client_seret), source: 'url' };
   }
   if (!creds) {
     var text = deps.readFile ? deps.readFile(CONFIG.credentials.importFile) : '';
     if (text) {
       try {
         var obj = JSON.parse(text);
-        if (obj.client_id && obj.client_secret) {
+        if (obj.client_id && obj.client_seret) {
           creds = {
             client_id: String(obj.client_id),
-            client_secret: String(obj.client_secret),
+            client_seret: String(obj.client_seret),
             source: 'file',
           };
         }
@@ -475,8 +475,8 @@ function runSetup(deps) {
     deps.notify(
       '青龙凭据未写入',
       '缺少参数',
-      '在脚本 URL 的 # 后加：mode=setup&client_id=你的ID&client_secret=你的密钥\n' +
-      '或把 {"client_id":"...","client_secret":"..."} 存成 ' +
+      '在脚本 URL 的 # 后加：mode=setup&client_id=你的ID&client_seret=你的密钥\n' +
+      '或把 {"client_id":"...","client_seret":"..."} 存成 ' +
       CONFIG.credentials.importFile + ' 放到 QX 的 Data 目录。'
     );
   } else {
@@ -594,7 +594,7 @@ function apiGetToken(creds, deps) {
   }
   var url = qlBase() + '/open/auth/token?client_id=' +
     encodeURIComponent(creds.client_id) +
-    '&client_secret=' + encodeURIComponent(creds.client_secret);
+    '&client_seret=' + encodeURIComponent(creds.client_seret);
   return deps.fetch({ url: url, method: 'GET', headers: { Accept: 'application/json' } })
     .then(function (res) {
       var obj = parseApiResponse(res);
@@ -660,7 +660,7 @@ function apiPostEnv(token, value, deps) {
 /** 完整同步链路：取 token → 查变量 → 更新（或新建）。返回 Promise<string 说明> */
 function syncToQingLong(deps, value) {
   var creds = readCredentials(deps);
-  if (!creds) return Promise.reject(new Error('未配置青龙凭据 client_id / client_secret'));
+  if (!creds) return Promise.reject(new Error('未配置青龙凭据 client_id / client_seret'));
   var token = '';
   return apiGetToken(creds, deps)
     .then(function (t) {
